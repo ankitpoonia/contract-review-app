@@ -1,5 +1,6 @@
 (function () {
-  const WEBHOOK_URL = 'https://helloclaude.app.n8n.cloud/webhook-test/3db29518-c841-456d-9260-c804d521a25e';
+  const INGEST_URL = 'https://helloclaude.app.n8n.cloud/webhook-test/49268405-da3d-4bc2-a593-4c9a5e18aa91';
+  const CHAT_URL = 'https://helloclaude.app.n8n.cloud/webhook-test/fa87ba59-5c22-471b-9326-f328e0e0886e';
 
   const fileInput = document.getElementById('file-input');
   const dropzone = document.getElementById('dropzone');
@@ -11,9 +12,12 @@
   const input = document.getElementById('chat-input');
   const sendBtn = document.getElementById('send-btn');
   const messages = document.getElementById('messages');
+  const indexStatus = document.getElementById('index-status');
+  const chips = document.querySelectorAll('.chip');
 
   let currentUrl = null;
-  let currentFile = null;
+  let ready = false;    // true once the current contract has been ingested
+  let indexing = false;
   let busy = false;
 
   function showError(msg) {
@@ -21,8 +25,9 @@
     errorEl.hidden = !msg;
   }
 
-  function loadFile(file) {
-    if (!file) return;
+  async function loadFile(file) {
+    // One upload at a time: the backend holds a single shared contract.
+    if (!file || indexing || busy) return;
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!isPdf) {
       showError('Please upload a PDF file.');
@@ -30,7 +35,6 @@
     }
     showError('');
     if (currentUrl) URL.revokeObjectURL(currentUrl);
-    currentFile = file;
     currentUrl = URL.createObjectURL(file);
     viewer.src = currentUrl;
     viewer.hidden = false;
@@ -38,9 +42,31 @@
     fileName.textContent = file.name;
     fileName.hidden = false;
     replaceBtn.hidden = false;
-    addMessage('Contract loaded: ' + file.name + '. Ask me anything about it.', 'bot');
     fileInput.value = '';
-    updateSend();
+
+    ready = false;
+    indexing = true;
+    indexStatus.hidden = false;
+    updateControls();
+    try {
+      await ingest(file);
+      ready = true;
+      addMessage('Contract loaded: ' + file.name + '. Ask me anything about it.', 'bot');
+    } catch (err) {
+      showError('Could not index this contract. Click "Upload new" to try again.');
+      console.error(err);
+    } finally {
+      indexing = false;
+      indexStatus.hidden = true;
+      updateControls();
+    }
+  }
+
+  async function ingest(file) {
+    const body = new FormData();
+    body.append('data', file, file.name);
+    const res = await fetch(INGEST_URL, { method: 'POST', body });
+    if (!res.ok) throw new Error('Ingestion webhook returned ' + res.status);
   }
 
   fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
@@ -115,22 +141,17 @@
 
   async function askWebhook(message) {
     const body = new FormData();
-    body.append('file', currentFile, currentFile.name);
     body.append('message', message);
-    const res = await fetch(WEBHOOK_URL, { method: 'POST', body });
+    const res = await fetch(CHAT_URL, { method: 'POST', body });
     if (!res.ok) throw new Error('Webhook returned ' + res.status);
     return normalize(await res.json());
   }
 
   async function send(text) {
-    if (busy) return;
-    if (!currentFile) {
-      showError('Upload a contract PDF before asking a question.');
-      return;
-    }
+    if (busy || !ready) return;
     showError('');
     busy = true;
-    updateSend();
+    updateControls();
     addMessage(text, 'user');
 
     const typing = document.createElement('div');
@@ -150,28 +171,29 @@
       console.error(err);
     } finally {
       busy = false;
-      updateSend();
+      updateControls();
     }
   }
 
-  function updateSend() {
-    sendBtn.disabled = busy || !input.value.trim();
+  function updateControls() {
+    input.disabled = !ready;
+    sendBtn.disabled = !ready || busy || !input.value.trim();
+    chips.forEach(chip => { chip.disabled = !ready || busy; });
+    replaceBtn.disabled = indexing || busy;
   }
 
-  input.addEventListener('input', updateSend);
+  input.addEventListener('input', updateControls);
 
   form.addEventListener('submit', e => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text || busy) return;
-    if (!currentFile) {
-      showError('Upload a contract PDF before asking a question.');
-      return;
-    }
+    if (!text || busy || !ready) return;
     input.value = '';
     send(text);
   });
 
-  document.querySelectorAll('.chip').forEach(chip =>
+  chips.forEach(chip =>
     chip.addEventListener('click', () => send(chip.textContent)));
+
+  updateControls();
 })();

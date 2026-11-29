@@ -27,12 +27,14 @@ python3 -m http.server 8000
 
 ## Webhook setup
 
-The webhook address is set in `WEBHOOK_URL` at the top of `app.js`. Each question sends a `POST` request (`multipart/form-data`) with two fields:
+The app uses two webhooks, set at the top of `app.js`. Both receive a `POST` request (`multipart/form-data`):
 
-- `file`: the uploaded PDF
-- `message`: the question
+- `INGEST_URL`: called once after upload, with the PDF in the `data` field. Chat stays disabled until it succeeds.
+- `CHAT_URL`: called for each question, with the text in the `message` field.
 
-The webhook must allow requests from the page (CORS) and reply with JSON:
+The backend holds one contract at a time, and each upload replaces it.
+
+Both webhooks must allow requests from the page (CORS). The ingestion webhook should reply only after indexing has finished. The chat webhook replies with JSON:
 
 ```json
 {
@@ -42,8 +44,8 @@ The webhook must allow requests from the page (CORS) and reply with JSON:
 }
 ```
 
-An n8n `/webhook-test/` address only works while the workflow is listening for a test event. For regular use, activate the workflow and use its `/webhook/` address.
+An n8n `/webhook-test/` address only works while the workflow is listening for a test event. For regular use, activate the workflows and use their `/webhook/` addresses.
 
 ## Privacy
 
-Asking a question sends the whole contract to the webhook. Don't use confidential documents unless you trust and have secured that service.
+Uploading a contract sends the whole file to the ingestion webhook. Don't use confidential documents unless you trust and have secured that service.

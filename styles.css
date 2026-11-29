@@ -227,3 +227,9 @@ button { font-family: inherit; cursor: pointer; }
 }
 .reasoning { font-size: 13px; line-height: 1.5; color: var(--muted); }
 .message.error-msg { background: #fdecec; color: #a42a22; }
+
+/* Ingestion status and disabled controls */
+.status { margin: 0; padding: 10px 14px; border-radius: 8px; background: #fff; color: var(--muted); font-size: 14px; }
+.chat-form input:disabled { background: var(--bg); cursor: not-allowed; }
+.chip:disabled, .btn-outline:disabled { opacity: .5; cursor: not-allowed; }
+.chip:disabled:hover { border-color: var(--border); background: #fff; }
